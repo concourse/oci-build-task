@@ -73,6 +73,15 @@ type Config struct {
 
 	OutputOCI bool `json:"output_oci" envconfig:"optional"`
 
+	// Compression algorithm for image layers. Empty uses BuildKit's default.
+	// estargz and zstd enable OutputOCI automatically, because Docker media
+	// types cannot describe those layers.
+	OutputCompression string `json:"output_compression" envconfig:"OUTPUT_COMPRESSION,optional"`
+
+	// Recompress layers from the base image or build cache as well.
+	// Ignored when OutputCompression is empty.
+	OutputForceCompression bool `json:"output_force_compression" envconfig:"OUTPUT_FORCE_COMPRESSION,optional"`
+
 	// Images to pre-load in order to avoid fetching at build time. Mapping from
 	// build arg name to OCI image tarball path.
 	//

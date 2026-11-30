@@ -170,6 +170,17 @@ by [prototypes](https://github.com/concourse/rfcs/blob/master/037-prototypes/pro
   The image output will be a directory (`image/image`) in OCI Image
   Layout format when this flag is set to true.
 
+* `OUTPUT_COMPRESSION` (default empty): the compression algorithm for image
+  layers. Allowed values are `uncompressed`, `gzip`, `estargz` and `zstd`. An
+  empty value uses BuildKit's default. If `estargz` or `zstd` is specified,
+  `OUTPUT_OCI` will be set to `true` automatically, resulting in the output
+  being a directory instead of a tarball.
+
+* `OUTPUT_FORCE_COMPRESSION` (default `false`): recompress layers from the base
+  image or build cache as well. This is needed for eStargz images that are
+  built on a base image which does not use eStargz layers. Ignored when
+  `OUTPUT_COMPRESSION` is not set.
+
 * `BUILDKIT_ADD_HOSTS` (default empty): extra host definitions for `buildkit`
   to properly resolve custom hostnames. The value is as comma-separated
   (`,`) list of key-value pairs (using syntax `hostname=ip-address`), each
