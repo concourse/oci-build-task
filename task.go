@@ -43,6 +43,10 @@ func Build(buildkitd *Buildkitd, outputsDir string, req Request) (Response, erro
 	}
 
 	cfg := req.Config
+	if err := cfg.Validate(); err != nil {
+		return Response{}, errors.Wrap(err, "config")
+	}
+
 	err := sanitize(&cfg)
 	if err != nil {
 		return Response{}, errors.Wrap(err, "config")
@@ -118,11 +122,6 @@ func Build(buildkitd *Buildkitd, outputsDir string, req Request) (Response, erro
 	var targets []string
 	var imagePaths []string
 
-	outputType := "docker"
-	if cfg.OutputOCI {
-		outputType = "oci"
-	}
-
 	for _, t := range cfg.AdditionalTargets {
 		// prevent re-use of the buildctlArgs slice as it is appended to later on,
 		// and that would clobber args for all targets if the slice was re-used
@@ -138,7 +137,7 @@ func Build(buildkitd *Buildkitd, outputsDir string, req Request) (Response, erro
 			imagePaths = append(imagePaths, imagePath)
 
 			targetArgs = append(targetArgs,
-				"--output", "type="+outputType+",dest="+imagePath,
+				"--output", cfg.outputSpec(imagePath),
 			)
 		}
 
@@ -152,7 +151,7 @@ func Build(buildkitd *Buildkitd, outputsDir string, req Request) (Response, erro
 		imagePaths = append(imagePaths, imagePath)
 
 		buildctlArgs = append(buildctlArgs,
-			"--output", "type="+outputType+",dest="+imagePath,
+			"--output", cfg.outputSpec(imagePath),
 		)
 	}
 
@@ -414,14 +413,52 @@ func sanitize(cfg *Config) error {
 		}
 	}
 
-	// When multiple image platforms are targetted for building, we must output
-	// in OCI format. The default "docker" format does not support exporting
-	// multi-platform images
-	if strings.Contains(cfg.ImagePlatform, ",") {
-		cfg.OutputOCI = true
-	}
+	cfg.OutputOCI = cfg.useOCI()
 
 	return nil
+}
+
+// useOCI reports whether the image must be exported in OCI format.
+// The Docker format does not support multi-platform images or estargz/zstd layers.
+func (cfg Config) useOCI() bool {
+	return cfg.OutputOCI ||
+		strings.Contains(cfg.ImagePlatform, ",") ||
+		cfg.OutputCompression == "estargz" ||
+		cfg.OutputCompression == "zstd"
+}
+
+// Validate reports configuration values that BuildKit cannot honour.
+func (cfg Config) Validate() error {
+	switch cfg.OutputCompression {
+	case "", "uncompressed", "gzip", "estargz", "zstd":
+		return nil
+	default:
+		return errors.New("OUTPUT_COMPRESSION must be one of uncompressed, gzip, estargz, zstd")
+	}
+}
+
+// outputSpec returns the value passed to BuildKit's --output flag.
+func (cfg Config) outputSpec(imagePath string) string {
+	spec := "type=docker"
+	if cfg.useOCI() {
+		spec = "type=oci"
+	}
+
+	spec += ",dest=" + imagePath
+
+	if cfg.OutputCompression != "" {
+		spec += ",compression=" + cfg.OutputCompression
+
+		if cfg.OutputForceCompression {
+			spec += ",force-compression=true"
+		}
+	}
+
+	if cfg.OutputCompression == "estargz" || cfg.OutputCompression == "zstd" {
+		spec += ",oci-mediatypes=true"
+	}
+
+	return spec
 }
 
 func buildctl(addr string, out io.Writer, args ...string) error {

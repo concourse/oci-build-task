@@ -26,6 +26,7 @@ func main() {
 
 	err := envconfig.Init(&req.Config)
 	failIf("parse config from env", err)
+	failIf("validate config", req.Config.Validate())
 
 	// envconfig does not support maps, so we initialize it here
 	req.Config.BuildkitSecrets = make(map[string]string)
